@@ -10,10 +10,22 @@ __mariadb_stream: >-
   {{ mariadb_module_stream if mariadb_module_stream | length > 0
      else __mariadb_default_streams[ansible_facts['distribution_major_version']] }}
 
+# Python package name prefix for the interpreter Ansible runs under. On EL8
+# the plain python3-* packages are built for the 3.6 platform Python, which
+# current ansible-core refuses to run under; EL8 targets then run a
+# python3.<minor> userspace whose matching packages carry the interpreter
+# version in their names (AppStream ships them all). EL9+ builds the plain
+# names for the platform interpreter, which is what Ansible runs on there.
+__mariadb_python_pkg_prefix: >-
+  {{ 'python3.%s-' | format(ansible_facts['python']['version'].split('.')[1])
+     if ansible_facts['os_family'] == 'RedHat'
+        and ansible_facts['distribution_major_version'] == '8'
+        and ansible_facts['python']['version'] is version('3.8', '>=')
+     else 'python3-' }}
 # Python MySQL driver used by community.mysql on the managed host.
-__mariadb_python_packages: [python3-PyMySQL]
+__mariadb_python_packages: ["{{ __mariadb_python_pkg_prefix ~ 'PyMySQL' }}"]
 
-__mariadb_tls_packages: [python3-cryptography]
+__mariadb_tls_packages: ["{{ __mariadb_python_pkg_prefix ~ 'cryptography' }}"]
 
 # Supplied certificates. Only the names are read here, so these can't carry a
 # private key.
