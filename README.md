@@ -46,6 +46,8 @@ ansible-galaxy collection install -r requirements.yml
 
 `root@localhost` logs in with `unix_socket` only, so it has no password and only the OS root user can use it. The role connects that way for every SQL task. Use `sudo mariadb` for administration.
 
+Grant hosts must be IP addresses or IP patterns (`"10.0.0.5"`, `"10.0.0.%"`, `"::1"`), `%`, or `localhost`. `mariadb_skip_name_resolve` is on by default, and MariaDB then ignores any other grant host: an entry like `host: app01.example.com` is created and appears to work until the next privilege reload or restart, which drops it from the privilege cache; `mysql.user` still lists the account, but `mysql_user` afterwards fails with error 1141 ("There is no such grant defined"). The role rejects such entries up front. To use host names, set `mariadb_skip_name_resolve: false` (needs working reverse DNS and deviates from the STIG) and remove any stranded account once with `DROP USER`.
+
 ## Package source
 
 | Release | Source | Default version |

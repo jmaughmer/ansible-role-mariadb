@@ -15,6 +15,12 @@
         host: localhost
         password: Molecule-Passw0rd!Local
         priv: "appdb.*:SELECT"
+      # IP-literal hosts must survive privilege reloads; host names do not
+      # while mariadb_skip_name_resolve is on (assert.yml rejects them).
+      - name: appip
+        host: 127.0.0.1
+        password: Molecule-Passw0rd!IP
+        priv: "appdb.*:SELECT"
     # fapolicyd is installed (not started) by prepare.yml to test the trust file.
     mariadb_fapolicyd_trusted_files: [/usr/local/bin/mariadb-molecule-helper]
   tasks:

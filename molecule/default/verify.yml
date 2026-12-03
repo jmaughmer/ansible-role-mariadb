@@ -94,9 +94,35 @@
         query: SHOW GRANTS FOR 'applocal'@'localhost'
         login_unix_socket: "{{ socket }}"
       register: applocal_priv
+      # MariaDB prints `appdb`.* (no backticks around the star), MySQL prints
+      # `appdb`.`*`; match only the part both quote the same way.
       failed_when: >-
-        'GRANT SELECT ON `appdb`.`*`' not in
+        'GRANT SELECT ON `appdb`' not in
         (applocal_priv.query_result | first | map(attribute='Grants for applocal@localhost') | join(' '))
+
+    - name: IP-literal account has SELECT on appdb and requires TLS
+      community.mysql.mysql_query:
+        query: SHOW GRANTS FOR 'appip'@'127.0.0.1'
+        login_unix_socket: "{{ socket }}"
+      register: appip_priv
+      # The result column is "Grants for appip@127.0.0.1"; dots in a column
+      # name break map(attribute=...), so match against the JSON dump.
+      failed_when: >-
+        'GRANT SELECT ON `appdb`' not in (appip_priv.query_result | first | to_json)
+        or 'REQUIRE SSL' not in (appip_priv.query_result | first | to_json)
+
+    # Regression: accounts whose host is not IP-based vanish from the
+    # privilege cache on reload and mysql_user then fails with error 1141.
+    # Every account the role created must still resolve after a FLUSH.
+    - name: Accounts survive a privilege cache reload
+      community.mysql.mysql_query:
+        query:
+          - FLUSH PRIVILEGES
+          - SHOW GRANTS FOR 'app'@'%'
+          - SHOW GRANTS FOR 'applocal'@'localhost'
+          - SHOW GRANTS FOR 'appip'@'127.0.0.1'
+        login_unix_socket: "{{ socket }}"
+      changed_when: false
 
     - name: Tables are encrypted
       community.mysql.mysql_query:
@@ -123,14 +149,22 @@
           - keyfiles.results[1].stat.pw_name == 'root' and keyfiles.results[1].stat.gr_name == 'mysql'
           - not keyfiles.results[2].stat.exists
 
+    # The role only manages firewalld when the service is running; assert the
+    # port only under the same condition. (The lab cloud images currently ship
+    # without firewalld installed, so an unconditional firewall-cmd gives
+    # [Errno 2] before the assertion can even run.)
     - name: Read firewalld open ports
       ansible.builtin.command: firewall-cmd --list-ports
       register: fw_ports
       changed_when: false
+      when:
+        - ansible_facts.services['firewalld.service'] is defined
+        - ansible_facts.services['firewalld.service'].state == 'running'
 
     - name: Assert MariaDB port is open in firewalld
       ansible.builtin.assert:
         that: "'3306/tcp' in fw_ports.stdout.split()"
+      when: fw_ports is not skipped
 
     - name: Check directory modes and SELinux labels
       ansible.builtin.stat:
@@ -142,13 +176,28 @@
         - /etc/tmpfiles.d/00-mariadb-datadir.conf
       register: dir_stats
 
+    # ansible-core 2.20 dropped the SELinux context from stat's return, and a
+    # label only exists when SELinux is enabled; coreutils stat reads the
+    # label without any Python bindings.
+    - name: Check whether SELinux is enabled
+      ansible.builtin.stat:
+        path: /sys/fs/selinux
+      register: selinux_mount
+
+    - name: Read the encryption directory's SELinux label
+      ansible.builtin.command: stat -c %C /etc/mysql/encryption
+      register: enc_label
+      changed_when: false
+      when: selinux_mount.stat.exists
+
     - name: Assert directory modes and SELinux encryption label
       ansible.builtin.assert:
         that:
           - dir_stats.results[0].stat.mode == '0750'
           - dir_stats.results[1].stat.mode == '0750'
-          - dir_stats.results[2].stat.context.split(':')[2] == 'mysqld_etc_t'
           - dir_stats.results[3].stat.exists
+          - not selinux_mount.stat.exists or
+            'mysqld_etc_t' in (enc_label.stdout | default('')).split(':')
 
     - name: Read the audit log
       ansible.builtin.slurp:

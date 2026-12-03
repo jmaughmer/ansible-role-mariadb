@@ -36,6 +36,9 @@ mariadb_config_file: /etc/my.cnf.d/90-ansible.cnf
 # ---------------------------------------------------------------------------
 mariadb_character_set_server: utf8mb4
 mariadb_collation_server: utf8mb4_unicode_ci
+# When true MariaDB never resolves client or grant hosts by name, so grant
+# hosts in mariadb_users must be IPs or IP patterns; host-name entries are
+# dropped from the privilege cache at the next reload (assert.yml checks this).
 mariadb_skip_name_resolve: true
 mariadb_max_connections: 151
 mariadb_innodb_buffer_pool_size: 128M
@@ -64,7 +67,8 @@ mariadb_remove_remote_root: true
 mariadb_databases: []
 
 # - name: kea
-#   host: "10.0.0.%"
+#   host: "10.0.0.%"        # IP, IP pattern, "%" or "localhost"; a host name
+#                            # only works with mariadb_skip_name_resolve: false
 #   password: "{{ vault_kea_db_password }}"
 #   priv: "kea.*:ALL"
 #   tls_requires: SSL        # optional; defaults to mariadb_user_tls_requires

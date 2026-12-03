@@ -22,6 +22,37 @@
       must be a string (or none for a password-less account).
     quiet: true
 
+# With skip_name_resolve on, MariaDB only matches grant hosts that are IP
+# addresses or IP patterns. A bare host name is accepted by CREATE USER but
+# dropped from the privilege cache at the next FLUSH PRIVILEGES or restart:
+# mysql.user still lists the account, SHOW GRANTS then fails with error 1141,
+# and every later mysql_user run on that account dies. Reject the shape up
+# front instead. Accounts being removed (state: absent) are exempt so the
+# role can still clean up a straggler.
+- name: Assert the requested user hosts work without name resolution
+  when: mariadb_skip_name_resolve | bool
+  vars:
+    __mariadb_bad_hosts: >-
+      {{ (mariadb_users | rejectattr('state', 'defined') | list
+          + mariadb_users | selectattr('state', 'defined') | rejectattr('state', '==', 'absent') | list)
+         | map(attribute='host', default='localhost')
+         | reject('in', ['localhost', '%'])
+         | reject('match', '^[0-9.:%_/]+$')
+         | reject('match', '^[0-9A-Fa-f.:%_]*:[0-9A-Fa-f.:%_]*$')
+         | list }}
+  ansible.builtin.assert:
+    that: __mariadb_bad_hosts | length == 0
+    fail_msg: >-
+      mariadb_users entries with host {{ __mariadb_bad_hosts | join(', ') }} are host names, but
+      mariadb_skip_name_resolve is on and MariaDB then ignores every grant host that is not an IP
+      address or IP pattern: the account is created, works until the next FLUSH PRIVILEGES or
+      restart, is dropped from the privilege cache, and mysql_user afterwards fails with error
+      1141 ("There is no such grant defined"). Use an IP or IP pattern (for example "10.0.0.5" or
+      "10.0.0.%"), "%" for any host, or "localhost"; clean up already-stranded accounts with
+      DROP USER; or set mariadb_skip_name_resolve: false to use host names (needs working
+      reverse DNS and deviates from the STIG).
+    quiet: true
+
 - name: Assert the certificate source
   when: mariadb_tls_enabled | bool
   ansible.builtin.assert:
