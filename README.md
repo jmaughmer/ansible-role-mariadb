@@ -10,7 +10,7 @@ Features:
 - Data-at-rest encryption with the `file_key_management` plugin, covering InnoDB tables, redo log, temporary files, binary logs and Aria tables. The key file can itself be encrypted, and keys can be rotated.
 - Databases and users, with TLS required for remote accounts.
 - SELinux labeling for relocated directories and ports, a fapolicyd trust file for any non-RPM files, and FIPS checks.
-- Molecule tests on the Proxmox test lab's VMs (EL9 and EL10, SELinux enforcing, firewalld running).
+- Molecule tests on the Proxmox test lab's VMs (EL9 and EL10, SELinux enforcing).
 
 phpMyAdmin and Apache live in their own roles: [ansible-role-phpmyadmin](https://github.com/jmaughmer/ansible-role-phpmyadmin) and [ansible-role-apache](https://github.com/jmaughmer/ansible-role-apache).
 
@@ -198,7 +198,7 @@ Tags: `mariadb`, `mariadb_assert`, `mariadb_install`, `mariadb_tls`, `mariadb_en
 
 Tests run on the Proxmox test lab. `molecule test` converges two real KVM VMs cloned from the
 lab's fleet onto its isolated labnet network — EL9 and EL10 side by side, SELinux enforcing and
-firewalld running, so the role's SELinux and firewalld paths run for real — then checks
+firewalld managed when present, so the role's SELinux and firewalld paths run for real — then checks
 idempotence and verifies the service, the databases, users, encryption and the fapolicyd trust
 file. The sequence is destroy → syntax → create → prepare → converge → idempotence → verify →
 destroy.
