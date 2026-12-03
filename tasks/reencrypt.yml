@@ -3,6 +3,9 @@
 # a new key id. INNODB_TABLESPACES_ENCRYPTION shows the key each tablespace
 # really uses; ALTER TABLE ... ENCRYPTION_KEY_ID rebuilds a table with the
 # new key. The system tablespace and redo log always stay on key 1.
+- name: Flush handlers so MariaDB reloads updated encryption keys
+  ansible.builtin.meta: flush_handlers
+
 - name: Find InnoDB tables not on the active key
   community.mysql.mysql_query:
     query: >-

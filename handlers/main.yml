@@ -9,7 +9,7 @@
   ansible.builtin.command: fapolicyd-cli --update
   changed_when: true
   # fapolicyd reads trust.d on start, so there is nothing to do while stopped.
-  failed_when: false
+  when: ansible_facts.services['fapolicyd.service'].state | default('stopped') == 'running'
 
 - name: Warn about crypto policy reboot
   ansible.builtin.debug:

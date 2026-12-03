@@ -20,7 +20,7 @@
 
 - name: Configure MariaDB
   ansible.builtin.import_tasks: config.yml
-  tags: [mariadb, mariadb_config]
+  tags: [mariadb, mariadb_config, mariadb_encryption]
 
 - name: Configure SELinux and FIPS settings
   ansible.builtin.import_tasks: security.yml
@@ -39,14 +39,27 @@
   ansible.builtin.import_tasks: service.yml
   tags: [mariadb, mariadb_service]
 
+- name: Check whether MariaDB socket is available for check mode
+  ansible.builtin.stat:
+    path: "{{ mariadb_socket }}"
+  register: __mariadb_socket_stat
+  when:
+    - mariadb_service_state == 'started'
+    - ansible_check_mode
+  tags: [mariadb, mariadb_secure, mariadb_databases, mariadb_encryption]
+
 - name: Secure the installation
   ansible.builtin.import_tasks: secure.yml
-  when: mariadb_service_state == 'started'
+  when:
+    - mariadb_service_state == 'started'
+    - not ansible_check_mode or __mariadb_socket_stat.stat.exists | default(false)
   tags: [mariadb, mariadb_secure]
 
 - name: Manage databases and users
   ansible.builtin.import_tasks: databases.yml
-  when: mariadb_service_state == 'started'
+  when:
+    - mariadb_service_state == 'started'
+    - not ansible_check_mode or __mariadb_socket_stat.stat.exists | default(false)
   tags: [mariadb, mariadb_databases]
 
 - name: Re-encrypt tables with the active key
@@ -55,4 +68,5 @@
     - mariadb_encryption_enabled | bool
     - mariadb_encryption_reencrypt | bool
     - mariadb_service_state == 'started'
+    - not ansible_check_mode or __mariadb_socket_stat.stat.exists | default(false)
   tags: [mariadb, mariadb_encryption]

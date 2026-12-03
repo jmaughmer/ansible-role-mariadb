@@ -8,21 +8,30 @@
     path: /usr/sbin/fapolicyd
   register: __mariadb_fapolicyd_bin
 
+# The Update fapolicyd trust handler checks these facts, so a run that
+# reaches this file with --tags mariadb_fapolicyd works on its own.
+- name: Gather service facts
+  ansible.builtin.service_facts:
+  when: __mariadb_fapolicyd_bin.stat.exists
+
 - name: Trust extra MariaDB files in fapolicyd
   when: __mariadb_fapolicyd_bin.stat.exists
   block:
     - name: Collect checksums of files to trust
       ansible.builtin.stat:
         path: "{{ item }}"
+        follow: true
         checksum_algorithm: sha256
         get_checksum: true
       loop: "{{ mariadb_fapolicyd_trusted_files }}"
       register: __mariadb_fapolicyd_stats
 
-    - name: Assert files to trust exist
+    - name: Assert files to trust exist and are regular files
       ansible.builtin.assert:
-        that: item.stat.exists
-        fail_msg: "{{ item.item }} is listed for fapolicyd trust but does not exist."
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+        fail_msg: "{{ item.item }} is listed for fapolicyd trust but does not exist or is not a regular file."
         quiet: true
       loop: "{{ __mariadb_fapolicyd_stats.results }}"
       loop_control:

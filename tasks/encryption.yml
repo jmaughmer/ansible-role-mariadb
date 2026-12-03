@@ -13,10 +13,11 @@
     mode: "0750"
 
 - name: Create the key file encryption key
-  ansible.builtin.shell: "umask 0277 && openssl rand -hex 64 > {{ __mariadb_filekey }}"
+  ansible.builtin.shell: "umask 0277 && openssl rand -hex 64 > '{{ __mariadb_filekey }}'"
   args:
     creates: "{{ __mariadb_filekey }}"
   when: mariadb_encryption_keyfile_encrypted | bool
+  no_log: "{{ mariadb_no_log | bool }}"
 
 - name: Set key file encryption key permissions
   ansible.builtin.file:
@@ -113,9 +114,20 @@
       notify: Restart mariadb
 
     # The plain keys go to openssl on stdin so they never touch the disk.
+    # Stage with restrictive permissions and atomically rename into place.
     - name: Write the encrypted key file
-      ansible.builtin.command:
-        cmd: "openssl enc -e {{ __mariadb_keyfile_openssl_args }} -out {{ __mariadb_keyfile_enc }}"
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          umask 0227
+          tmp=$(mktemp "{{ __mariadb_keyfile_enc }}.XXXXXX")
+          trap 'rm -f "$tmp"' EXIT
+          openssl enc -e {{ __mariadb_keyfile_openssl_args }} -out "$tmp"
+          chown root:mysql "$tmp"
+          chmod 0440 "$tmp"
+          mv -f "$tmp" "{{ __mariadb_keyfile_enc }}"
+          trap - EXIT
+        executable: /bin/bash
         stdin: "{{ __mariadb_keyfile_content }}"
         stdin_add_newline: false
       when: mariadb_encryption_keyfile_encrypted | bool

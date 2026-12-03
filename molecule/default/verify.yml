@@ -80,6 +80,24 @@
       register: ssl_type
       failed_when: (ssl_type.query_result[0][0].t | string) != '1'
 
+    - name: Local account exists without a TLS requirement
+      community.mysql.mysql_query:
+        query: SELECT JSON_VALUE(Priv, '$.ssl_type') AS t FROM mysql.global_priv WHERE User = 'applocal' AND Host = 'localhost'
+        login_unix_socket: "{{ socket }}"
+      register: applocal_tls
+      failed_when: >-
+        applocal_tls.query_result[0] | length != 1
+        or (applocal_tls.query_result[0][0].t | string) not in ('0', 'None')
+
+    - name: Local account has SELECT on appdb
+      community.mysql.mysql_query:
+        query: SHOW GRANTS FOR 'applocal'@'localhost'
+        login_unix_socket: "{{ socket }}"
+      register: applocal_priv
+      failed_when: >-
+        'GRANT SELECT ON `appdb`.`*`' not in
+        (applocal_priv.query_result | first | map(attribute='Grants for applocal@localhost') | join(' '))
+
     - name: Tables are encrypted
       community.mysql.mysql_query:
         query: SELECT ENCRYPTION_SCHEME AS s, CURRENT_KEY_ID AS k FROM information_schema.INNODB_TABLESPACES_ENCRYPTION WHERE NAME = 'appdb/t1'
@@ -100,8 +118,37 @@
       ansible.builtin.assert:
         that:
           - keyfiles.results[0].stat.exists and keyfiles.results[0].stat.mode == '0440'
+          - keyfiles.results[0].stat.pw_name == 'root' and keyfiles.results[0].stat.gr_name == 'mysql'
           - keyfiles.results[1].stat.exists and keyfiles.results[1].stat.mode == '0440'
+          - keyfiles.results[1].stat.pw_name == 'root' and keyfiles.results[1].stat.gr_name == 'mysql'
           - not keyfiles.results[2].stat.exists
+
+    - name: Read firewalld open ports
+      ansible.builtin.command: firewall-cmd --list-ports
+      register: fw_ports
+      changed_when: false
+
+    - name: Assert MariaDB port is open in firewalld
+      ansible.builtin.assert:
+        that: "'3306/tcp' in fw_ports.stdout.split()"
+
+    - name: Check directory modes and SELinux labels
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /var/lib/mysql
+        - /var/log/mariadb
+        - /etc/mysql/encryption
+        - /etc/tmpfiles.d/00-mariadb-datadir.conf
+      register: dir_stats
+
+    - name: Assert directory modes and SELinux encryption label
+      ansible.builtin.assert:
+        that:
+          - dir_stats.results[0].stat.mode == '0750'
+          - dir_stats.results[1].stat.mode == '0750'
+          - dir_stats.results[2].stat.context.split(':')[2] == 'mysqld_etc_t'
+          - dir_stats.results[3].stat.exists
 
     - name: Read the audit log
       ansible.builtin.slurp:

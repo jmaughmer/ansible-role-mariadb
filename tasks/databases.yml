@@ -18,10 +18,11 @@
   community.mysql.mysql_query:
     query: >-
       SELECT COUNT(*) AS present,
-             COALESCE(MAX(authentication_string = CONCAT('*', UPPER(SHA1(UNHEX(SHA1(%s)))))), 0) AS matches
+             COALESCE(MAX(authentication_string = IF(%s = '', '', CONCAT('*', UPPER(SHA1(UNHEX(SHA1(%s))))))), 0) AS matches
       FROM mysql.user WHERE User = %s AND Host = %s
     positional_args:
-      - "{{ item.password | default('') }}"
+      - "{{ item.password | default('', true) }}"
+      - "{{ item.password | default('', true) }}"
       - "{{ item.name }}"
       - "{{ item.host | default('localhost') }}"
     login_unix_socket: "{{ mariadb_socket }}"
@@ -36,9 +37,9 @@
 
 - name: Create users
   community.mysql.mysql_query:
-    query: "CREATE USER %s@%s{{ ' IDENTIFIED BY %s' if item.item.password is defined else '' }}"
+    query: "CREATE USER %s@%s{{ ' IDENTIFIED BY %s' if (item.item.password is defined and item.item.password is not none) else '' }}"
     positional_args: "{{ [item.item.name, item.item.host | default('localhost')]
-                         + ([item.item.password] if item.item.password is defined else []) }}"
+                         + ([item.item.password] if (item.item.password is defined and item.item.password is not none) else []) }}"
     login_unix_socket: "{{ mariadb_socket }}"
   loop: "{{ __mariadb_user_state.results }}"
   loop_control:
@@ -59,7 +60,7 @@
   loop_control:
     label: "{{ item.item.name }}@{{ item.item.host | default('localhost') }}"
   when:
-    - item.item.password is defined
+    - item.item.password is defined and item.item.password is not none
     - item.item.update_password | default('always') == 'always'
     - item.query_result[0][0].present | int > 0
     - item.query_result[0][0].matches | int == 0
@@ -76,7 +77,7 @@
     priv: "{{ item.priv | default(omit) }}"
     append_privs: "{{ item.append_privs | default(false) }}"
     tls_requires: >-
-      {{ omit if __mariadb_tls_requires | length == 0
+      {{ {} if __mariadb_tls_requires | length == 0
          else __mariadb_tls_requires if __mariadb_tls_requires is mapping
          else {__mariadb_tls_requires | upper: none} }}
     state: "{{ item.state | default('present') }}"

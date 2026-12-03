@@ -52,7 +52,7 @@
     - name: Create the CA signing request
       community.crypto.openssl_csr_pipe:
         privatekey_path: "{{ mariadb_tls_dir }}/ca.key"
-        common_name: "MariaDB CA {{ mariadb_tls_selfsigned_common_name }}"
+        common_name: "{{ ('MariaDB CA ' ~ mariadb_tls_selfsigned_common_name)[:64] }}"
         use_common_name_for_san: false
         basic_constraints: ["CA:TRUE", "pathlen:0"]
         basic_constraints_critical: true

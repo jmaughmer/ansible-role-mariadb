@@ -142,11 +142,13 @@ mariadb_encryption_keys:
 
 After the restart the role finds InnoDB tables whose tablespace still uses an older key (from `information_schema.INNODB_TABLESPACES_ENCRYPTION`) and runs `ALTER TABLE ... ENCRYPTED=YES ENCRYPTION_KEY_ID=<new>` on each. That rebuilds the table, so plan rotations for a quiet period on large databases, or set `mariadb_encryption_reencrypt: false` and do it yourself. Schemas in `mariadb_encryption_reencrypt_exclude_schemas` (`mysql` and the virtual schemas) are skipped.
 
+A rotation can be scoped with `--tags mariadb_encryption` (for example `-e mariadb_encryption_rotate=true --tags mariadb_encryption`): the tag covers the key file, the configuration, the restart and the table re-encryption, so the server reloads the new key before tables are rebuilt. Or just run the full role.
+
 Keep old keys. Key 1 always protects the system tablespace, redo log and binary logs (MariaDB uses key 2, when it exists, for temporary files), and older backups still need the key they were written with. The role warns if supplied keys drop an id the current key file has.
 
 ## SELinux
 
-With SELinux enforcing, the role labels a non-default port as `mysqld_port_t`, relocated data and `secure_file_priv` directories as `mysqld_db_t`, a relocated log directory as `mysqld_log_t`, and the key directory as `mysqld_etc_t`, then runs `restorecon`. Extra rules go in `mariadb_selinux_fcontexts`, and booleans in `mariadb_selinux_booleans`.
+With SELinux enforcing, the role labels a non-default port as `mysqld_port_t`, relocated data and `secure_file_priv` directories as `mysqld_db_t`, a relocated log directory as `mysqld_log_t`, a relocated `mariadb_tls_dir` as `cert_t`, and the key directory as `mysqld_etc_t`, then runs `restorecon`. `restorecon` also covers the existing base paths (the part before `(/.*)?`) of every entry in `mariadb_selinux_fcontexts`. Extra rules go in `mariadb_selinux_fcontexts`, and booleans in `mariadb_selinux_booleans`.
 
 ## fapolicyd
 
@@ -154,7 +156,7 @@ MariaDB, its plugins and everything else the role installs come from RPMs, which
 
 ## FIPS
 
-The role works on hosts in FIPS mode: TLS follows the system crypto policy (leave `mariadb_tls_cipher` empty), self-signed certificates use RSA 3072 and SHA-256, and encryption uses AES with 256-bit keys.
+The role is designed for hosts in FIPS mode: TLS follows the system crypto policy (leave `mariadb_tls_cipher` empty), self-signed certificates use RSA 3072 and SHA-256, and encryption uses AES with 256-bit keys. Note: if using `mariadb_encryption_keyfile_encrypted: true`, validate on your target EL release in FIPS mode because MariaDB's `file_key_management` plugin relies on OpenSSL `EVP_BytesToKey` with SHA-1 (`-md sha1`).
 
 - `mariadb_fips_required: true` fails the run when the host is not in FIPS mode. The role does not turn FIPS on, since that needs `fips-mode-setup --enable` (EL8/EL9) or a FIPS install (EL10), and a reboot.
 - `mariadb_crypto_policy` sets the system crypto policy (`FIPS`, `FIPS:OSPP`...).
@@ -163,7 +165,11 @@ The role works on hosts in FIPS mode: TLS follows the system crypto policy (leav
 
 ## Firewall
 
-When firewalld is running and `mariadb_bind_address` is not loopback, the role opens `mariadb_port` in `mariadb_firewalld_zone`, or only for `mariadb_firewalld_sources` through rich rules.
+When firewalld is running, the role keeps `mariadb_port` in `mariadb_firewalld_zone` in step with `mariadb_bind_address`: it opens the port when the server listens beyond loopback (with rich rules for `mariadb_firewalld_sources` when those are set) and closes it again when `mariadb_bind_address` goes back to loopback or trusted sources take over. Removing an entry from `mariadb_firewalld_sources` does not automatically delete pre-existing custom rich rules for the port; reconcile those yourself with `firewall-cmd --remove-rich-rule`.
+
+## Check mode
+
+In `--check` the role skips the SQL phases (securing the installation, databases and users, table re-encryption) when the MariaDB socket is not present, so a dry run against a fresh host reports the SQL work as skipped instead of crashing against a server that was never started; those changes land on the first real run. Command-based tasks — the encrypted key file, the system crypto policy, user and password updates, re-encryption — are skipped silently by check mode even when they would change something, so `--check --diff` can under-report drift on a configured host. `mariadb_tls_source: selfsigned` also needs `python3-cryptography` installed first, so TLS tasks in a dry run assume the install tag (or the full role) has already converged once.
 
 ## Variables
 
@@ -184,7 +190,7 @@ See [`defaults/main.yml`](defaults/main.yml) for every variable with comments. T
 | `mariadb_fips_required` | `false` | Fail unless FIPS is on |
 | `mariadb_no_log` | `true` | Hide passwords and keys from output; `false` to debug |
 
-Tags: `mariadb_install`, `mariadb_tls`, `mariadb_encryption`, `mariadb_config`, `mariadb_security`, `mariadb_selinux`, `mariadb_fapolicyd`, `mariadb_fips`, `mariadb_firewall`, `mariadb_service`, `mariadb_secure`, `mariadb_databases`.
+Tags: `mariadb`, `mariadb_assert`, `mariadb_install`, `mariadb_tls`, `mariadb_encryption`, `mariadb_config`, `mariadb_security`, `mariadb_selinux`, `mariadb_fapolicyd`, `mariadb_fips`, `mariadb_firewall`, `mariadb_service`, `mariadb_secure`, `mariadb_databases`.
 
 ## Testing
 
@@ -222,10 +228,9 @@ Lint with `yamllint .` and `ansible-lint` (configured by [`.yamllint`](.yamllint
 machine.
 
 Not covered by the scenario: key rotation — converge with generated keys, rotate in a side
-effect, and check the table moves to the new key (the removed `rotate` scenario); the
-supplied-certificate paths with vaulted test keys (the removed `provided` scenarios); and the
-EL8-on-ansible-core-2.16 pin (the removed `el8` scenario; the EL8 guest itself is still one
-`LAB_TEMPLATE_EL9=template-alma8` away). FIPS mode remains uncovered.
+effect, and check the table moves to the new key; the supplied-certificate paths with vaulted
+test keys; and running an EL8 guest on ansible-core 2.16 or older (the EL8 guest itself is
+still one `LAB_TEMPLATE_EL9=template-alma8` away). FIPS mode remains uncovered.
 
 ## License
 

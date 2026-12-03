@@ -9,6 +9,19 @@
       {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
     quiet: true
 
+- name: Assert the requested users
+  ansible.builtin.assert:
+    that:
+      - mariadb_users | map(attribute='name', default='') | reject('string') | list | length == 0
+      - mariadb_users | map(attribute='name', default='') | select('==', '') | list | length == 0
+      - >-
+        mariadb_users | selectattr('password', 'defined') | rejectattr('password', 'none')
+        | rejectattr('password', 'string') | list | length == 0
+    fail_msg: >-
+      Every entry in mariadb_users needs a non-empty name. A password, when set,
+      must be a string (or none for a password-less account).
+    quiet: true
+
 - name: Assert the certificate source
   when: mariadb_tls_enabled | bool
   ansible.builtin.assert:
@@ -92,3 +105,17 @@
   when:
     - mariadb_encryption_enabled | bool
     - ansible_facts['fips'] | default(false) | bool or mariadb_fips_required | bool
+
+- name: Assert general service and hardening parameters
+  ansible.builtin.assert:
+    that:
+      - mariadb_service_state in ['started', 'stopped']
+      - mariadb_port | int >= 1 and mariadb_port | int <= 65535
+      - mariadb_audit_output_type in ['file', 'syslog']
+      - not (ansible_facts['distribution_major_version'] == '10' and mariadb_module_stream | length > 0)
+      - not (mariadb_tls_ca_content | length > 0 and mariadb_tls_ca_src | length > 0)
+      - mariadb_encryption_algorithm in ['AES_CBC', 'AES_CTR']
+      - mariadb_encryption_innodb_tables in ['ON', 'FORCE', 'OFF']
+      - not (mariadb_encryption_enabled | bool and mariadb_encryption_reencrypt | bool) or (mariadb_encryption_reencrypt_exclude_schemas | length > 0)
+      - not (mariadb_encryption_enabled | bool and mariadb_encryption_keys | length == 0 and mariadb_encryption_key_id | int < 0)
+    quiet: true

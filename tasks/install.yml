@@ -15,7 +15,7 @@
       ansible.builtin.set_fact:
         __mariadb_enabled_stream: >-
           {{ __mariadb_module_list.stdout | default('')
-             | regex_findall('(?m)^mariadb\s+(\S+)\s+\[e\]') | first | default('') }}
+             | regex_findall('(?m)^mariadb\s+(\S+)\s+\S*\[e\]') | first | default('') }}
 
     - name: Refuse to switch MariaDB streams
       ansible.builtin.assert:

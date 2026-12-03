@@ -37,10 +37,6 @@ __mariadb_keyfile_active: "{{ __mariadb_keyfile_enc if mariadb_encryption_keyfil
 # encrypted key file (EVP_BytesToKey with SHA-1, AES-256-CBC).
 __mariadb_keyfile_openssl_args: "-aes-256-cbc -md sha1 -pass file:{{ __mariadb_filekey }}"
 
-__mariadb_selinux_default_paths:
-  datadir: /var/lib/mysql
-  log_dir: /var/log/mariadb
-
 __mariadb_tls_has_ca: >-
   {{ mariadb_tls_source == 'selfsigned'
      or mariadb_tls_ca_content | length > 0 or mariadb_tls_ca_src | length > 0 }}

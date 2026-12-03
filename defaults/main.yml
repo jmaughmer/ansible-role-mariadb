@@ -42,7 +42,8 @@ mariadb_innodb_buffer_pool_size: 128M
 mariadb_innodb_log_file_size: 96M
 mariadb_innodb_file_per_table: true
 mariadb_sql_mode: STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
-# Extra [mysqld] settings, as a dict. A value of true writes the bare key.
+# Extra [mysqld] settings, as a dict. A value of true writes the bare key,
+# a value of false renders "= OFF".
 mariadb_mysqld_options: {}
 # Extra sections, e.g. { client: { default-character-set: utf8mb4 } }.
 mariadb_extra_sections: {}
@@ -219,10 +220,13 @@ mariadb_encryption_aria_tables: true
 # ---------------------------------------------------------------------------
 # Firewall
 # ---------------------------------------------------------------------------
-# Only acts when firewalld is running and the server listens beyond loopback.
+# Whenever firewalld runs, keeps the port in step with mariadb_bind_address:
+# open on a non-loopback bind address, closed again when it returns to loopback.
 mariadb_firewalld_manage: true
 mariadb_firewalld_zone: public
 # Limit access to these source networks with rich rules; empty opens the port.
+# Rich rules for sources you later remove are not pruned automatically;
+# delete them yourself (firewall-cmd --remove-rich-rule).
 mariadb_firewalld_sources: []
 
 # ---------------------------------------------------------------------------
