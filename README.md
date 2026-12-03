@@ -16,7 +16,7 @@ phpMyAdmin and Apache live in their own roles: [ansible-role-phpmyadmin](https:/
 
 ## Requirements
 
-- Ansible core 2.15 or newer. RHEL 8 targets need ansible-core 2.16 or older on the controller, because 2.17+ no longer supports EL8's Python 3.6, which is where the dnf bindings live.
+- Ansible core 2.15 or newer. RHEL 8 targets need ansible-core 2.16 or older on the controller, running under the platform Python 3.6: 2.17+ dropped 3.6, and EL8 ships the dnf and SELinux Python bindings only for 3.6 — the `python3.11`/`python3.12` AppStream userspace has no `libselinux`, `libsemanage` or `policycoreutils` modules. On a 2.17+ controller an EL8 guest converges the install, TLS and SQL phases (the role installs the `python3.<minor>-PyMySQL`/`python3.<minor>-cryptography` builds matching the interpreter), but the `seboolean`/`seport`/`sefcontext` tasks fail to import their library.
 - Collections from `requirements.yml`: `ansible.posix`, `community.general`, `community.mysql` and `community.crypto`.
 - Managed hosts need the BaseOS and AppStream repositories (or a Satellite/Katello mirror of them).
 
@@ -213,7 +213,7 @@ The Test Lab project's `molecule-labnet/` directory documents the lab itself.
 
 ```bash
 molecule test                                   # EL9 + EL10
-LAB_TEMPLATE_EL9=template-alma8 molecule test   # exercise the EL8 interpreter path too
+LAB_TEMPLATE_EL9=template-alma8 molecule test   # EL8; stops at the first SELinux task on a 2.17+ controller
 ```
 
 The VMIDs come from `LAB_VMID_0/1` and default to the pinned 9230–9231 band, so a plain
@@ -231,8 +231,10 @@ machine.
 
 Not covered by the scenario: key rotation — converge with generated keys, rotate in a side
 effect, and check the table moves to the new key; the supplied-certificate paths with vaulted
-test keys; and running an EL8 guest on ansible-core 2.16 or older (the EL8 guest itself is
-still one `LAB_TEMPLATE_EL9=template-alma8` away). FIPS mode remains uncovered.
+test keys; and running an EL8 guest on ansible-core 2.16 or older under the platform Python 3.6,
+the configuration EL8 actually supports (see Requirements). The `LAB_TEMPLATE_EL9=template-alma8`
+variant on the lab's current controller proves out the install, TLS and SQL phases and stops at
+the first SELinux task. FIPS mode remains uncovered.
 
 ## License
 
