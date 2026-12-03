@@ -250,3 +250,10 @@ mariadb_fapolicyd_trusted_files: []
 mariadb_fips_required: false
 # Set the system crypto policy (FIPS, FIPS:OSPP, DEFAULT...). Empty leaves it.
 mariadb_crypto_policy: ""
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+# Hides task output that can carry secrets: user passwords, encryption keys
+# and private keys. Set to false (-e mariadb_no_log=false) for a debug run.
+mariadb_no_log: true

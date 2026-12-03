@@ -182,6 +182,7 @@ See [`defaults/main.yml`](defaults/main.yml) for every variable with comments. T
 | `mariadb_encryption_enabled` | `false` | Data-at-rest encryption |
 | `mariadb_encryption_rotate` | `false` | One-shot key rotation |
 | `mariadb_fips_required` | `false` | Fail unless FIPS is on |
+| `mariadb_no_log` | `true` | Hide passwords and keys from output; `false` to debug |
 
 Tags: `mariadb_install`, `mariadb_tls`, `mariadb_encryption`, `mariadb_config`, `mariadb_security`, `mariadb_selinux`, `mariadb_fapolicyd`, `mariadb_fips`, `mariadb_firewall`, `mariadb_service`, `mariadb_secure`, `mariadb_databases`.
 

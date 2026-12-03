@@ -43,21 +43,21 @@
   when: __mariadb_keyfile_stat.results | selectattr('stat.exists') | list | length > 0
   changed_when: false
   check_mode: false
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 - name: Parse the current keys
   ansible.builtin.set_fact:
     __mariadb_keys_current: >-
       {{ dict(__mariadb_keys_read.stdout_lines | default([]) | map('trim')
               | select('match', '^[0-9]+;[0-9A-Fa-f]+$') | map('split', ';')) }}
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 - name: Generate a new key
   ansible.builtin.command: openssl rand -hex 32
   register: __mariadb_new_key
   changed_when: false
   check_mode: false
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
   when:
     - mariadb_encryption_keys | length == 0
     - __mariadb_keys_current | length == 0 or mariadb_encryption_rotate | bool
@@ -74,7 +74,7 @@
     __mariadb_key_added: >-
       {{ {((__mariadb_keys_current.keys() | map('int') | list + [0]) | max + 1) | string: __mariadb_new_key.stdout | trim}
          if __mariadb_new_key.stdout is defined else {} }}
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 - name: Pick the active key
   ansible.builtin.set_fact:
@@ -109,7 +109,7 @@
         group: mysql
         mode: "0440"
       when: not mariadb_encryption_keyfile_encrypted | bool
-      no_log: true
+      no_log: "{{ mariadb_no_log | bool }}"
       notify: Restart mariadb
 
     # The plain keys go to openssl on stdin so they never touch the disk.
@@ -120,7 +120,7 @@
         stdin_add_newline: false
       when: mariadb_encryption_keyfile_encrypted | bool
       changed_when: true
-      no_log: true
+      no_log: "{{ mariadb_no_log | bool }}"
       notify: Restart mariadb
 
 - name: Set key file permissions

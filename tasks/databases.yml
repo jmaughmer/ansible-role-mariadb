@@ -32,7 +32,7 @@
   register: __mariadb_user_state
   changed_when: false
   check_mode: false
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 - name: Create users
   community.mysql.mysql_query:
@@ -44,7 +44,7 @@
   loop_control:
     label: "{{ item.item.name }}@{{ item.item.host | default('localhost') }}"
   when: item.query_result[0][0].present | int == 0
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 # update_password: on_create (or on_new_username) leaves existing passwords alone.
 - name: Update passwords
@@ -63,7 +63,7 @@
     - item.item.update_password | default('always') == 'always'
     - item.query_result[0][0].present | int > 0
     - item.query_result[0][0].matches | int == 0
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 # Privileges, TLS requirements and removals; passwords are handled above.
 # Accounts for remote hosts get mariadb_user_tls_requires unless the entry
@@ -89,4 +89,4 @@
     __mariadb_tls_requires: >-
       {{ item.tls_requires if item.tls_requires is defined
          else ('' if item.host | default('localhost') == 'localhost' else mariadb_user_tls_requires) }}
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"

@@ -16,7 +16,7 @@
     content: "{{ __mariadb_tls_entry.key.content }}"
   register: __mariadb_ssl_key_info
   failed_when: false
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
 
 - name: Check the key belongs to the certificate
   ansible.builtin.assert:
@@ -49,7 +49,7 @@
     owner: root
     group: mysql
     mode: "0640"
-  no_log: true
+  no_log: "{{ mariadb_no_log | bool }}"
   diff: false
   notify: Restart mariadb
 
