@@ -16,11 +16,19 @@ __mariadb_stream: >-
 # python3.<minor> userspace whose matching packages carry the interpreter
 # version in their names (AppStream ships them all). EL9+ builds the plain
 # names for the platform interpreter, which is what Ansible runs on there.
+# ansible-core 2.20 changed the python version fact from a string to a dict
+# of the sys.version_info fields, so read the major and minor parts in a way
+# that survives both layouts and compare them as integers.
+__mariadb_python_version_parts: >-
+  {{ [ansible_facts['python']['version']['major'], ansible_facts['python']['version']['minor']]
+     if ansible_facts['python']['version'] is mapping
+     else ansible_facts['python']['version'].split('.')[:2] | map('int') | list }}
 __mariadb_python_pkg_prefix: >-
-  {{ 'python3.%s-' | format(ansible_facts['python']['version'].split('.')[1])
+  {{ 'python3.%s-' | format(__mariadb_python_version_parts[1])
      if ansible_facts['os_family'] == 'RedHat'
         and ansible_facts['distribution_major_version'] == '8'
-        and ansible_facts['python']['version'] is version('3.8', '>=')
+        and (__mariadb_python_version_parts[0] > 3
+             or (__mariadb_python_version_parts[0] == 3 and __mariadb_python_version_parts[1] >= 8))
      else 'python3-' }}
 # Python MySQL driver used by community.mysql on the managed host.
 __mariadb_python_packages: ["{{ __mariadb_python_pkg_prefix ~ 'PyMySQL' }}"]
